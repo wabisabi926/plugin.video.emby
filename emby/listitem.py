@@ -461,14 +461,12 @@ def set_RatingVideo(Item, InfoTags):
         Item['RatingType'] = Item['KodiMetadataRatingType']
 
     if 'Ratings' not in Item:
-        Item['Ratings'] = ()
+        Ratings = common.get_Ratings(Item)
+        Item['Ratings'] = tuple((RatingType, Rating, 0) for RatingType, Rating in Ratings.items())
+        Item['RatingType'] = "default" if "default" in Ratings else next(iter(Ratings), "default")
 
-        if 'CommunityRating' in Item and Item['CommunityRating']:
-            Item['Ratings'] += (("default", float(Item['CommunityRating']), 0),)
-            Item['RatingType'] = "default"
-        elif 'KodiMetadataCommunityRating' in Item and Item['KodiMetadataCommunityRating']:
-            Item['Ratings'] += (("default", float(Item['KodiMetadataCommunityRating']), 0),)
-            Item['RatingType'] = "default"
+    if 'RatingType' not in Item:
+        Item['RatingType'] = "default"
 
     RatingData = {}
 

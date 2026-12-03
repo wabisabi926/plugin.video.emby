@@ -921,6 +921,70 @@ def set_common(Item, ServerId, DynamicNode, IncrementalSync):
                 else:
                     ArtistItem['imageurl'] = ""
 
+# ProviderIds 键（小写） -> Kodi rating 类型。
+# StrmAssistantPlus 等刮削插件写入的辅助评分；没有值的键会被跳过。
+RatingProviderIds = (
+    ("doubanrating", "douban"),
+    ("imdbrating", "imdb"),
+    ("tmdbrating", "tmdb"),
+    ("metacriticrating", "metacritic"),
+    ("metacriticuserrating", "metacriticuser"),
+    ("tomatoesrating", "tomatometerallcritics"),
+    ("popcornrating", "tomatometerallaudience"),
+    ("traktrating", "trakt"),
+    ("letterboxdrating", "letterboxd"),
+    ("rogerebertrating", "rogerebert"),
+    ("myanimelistrating", "myanimelist"),
+)
+
+def get_Ratings(Item):
+    Ratings = {}
+    CommunityRating = Item.get('CommunityRating') or Item.get('KodiMetadataCommunityRating')
+
+    if CommunityRating:
+        try:
+            Rating = min(max(float(CommunityRating), 0.0), 10.0) or None
+        except (TypeError, ValueError):
+            Rating = None
+
+        if Rating:
+            Ratings['default'] = Rating
+
+    ProviderIds = Item.get('ProviderIds') or {}
+
+    for ProviderKey, RatingType in RatingProviderIds:
+        if RatingType in Ratings:
+            continue
+
+        Value = next((Value for Key, Value in ProviderIds.items()
+                      if str(Key).casefold() == ProviderKey), None)
+        if not Value:
+            continue
+
+        try:
+            Rating = min(max(float(Value), 0.0), 10.0) or None
+        except (TypeError, ValueError):
+            continue
+
+        if Rating:
+            Ratings[RatingType] = Rating
+
+    # 上游只请求 CommunityRating；如果其它调用方带了 CriticRating，再补一个烂番茄分。
+    CriticRating = Item.get('CriticRating')
+    if CriticRating and 'tomatometerallcritics' not in Ratings:
+        try:
+            Rating = min(max(float(CriticRating) / 10.0, 0.0), 10.0) or None
+        except (TypeError, ValueError):
+            Rating = None
+
+        if Rating:
+            Ratings['tomatometerallcritics'] = Rating
+
+    return Ratings
+
+def get_PrimaryRatingType():
+    return "default"
+
 def set_Dates(Item):
     if 'ProductionYear' in Item:
         Item['KodiProductionYear'] = utils.convert_to_local(Item['ProductionYear'], False, True)
