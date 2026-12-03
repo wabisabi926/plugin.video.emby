@@ -94,7 +94,8 @@ Gen 从本地同步映射定位源条目所属的 Emby 服务器和 ID，以当�
 - **旧电影映射一次性补齐。** 升级时只读 Kodi 已有的 TMDb ID，批量回填 Gen 的缺失映射，回填与完成标记在同一 Gen 事务提交；完成后不再扫描回填，无法补齐的条目也不反复重试。无需额外请求 Emby 或修改 Kodi 表结构。迁移仅补身份信息，不根据历史进度建立归属，也不批量清理已有重复书签。
 - **统一分页。** 全量和增量共用 `helper/paging.py`。默认每页 100 条，单集、歌曲／音频和音乐人每页 1,000 条，调用方显式上限仍生效。URI 长度阈值单独保持 1,500。
 - **减少同步开销。** 按实际任务数分组增量队列，启动增量只收集末块有效项，按 ID 出现次数整理批量详情请求的待处理条目并保留顺序。减少父级、人员映射和音乐人排序名的重复查询，减少 SQL 参数和 HTTP 响应收集时的元组复制。批量同步在当前 Gen 数据库连接内只检查一次当前用户是否有电影归属记录；为空时跳过逐片归属查询，保留正常的书签写入和清零。连接暂停重开后重新判断，实时通知及待切换归属沿用原查询路径。
-- **唯一 ID 和评分。** 电影、整剧优先用 TMDb 作为默认唯一 ID，单集优先用 TVDb。Emby 社区评分写入通用默认评分，更新时保留 Kodi 用户评分及其他具名评分。移除将社区评分标记为 IMDb 和同步影评人评分的选项。
+- **唯一 ID 和评分。** 电影、整剧优先用 TMDb 作为默认唯一 ID，单集优先用 TVDb。Emby 社区评分写入通用默认评分，更新时保留 Kodi 用户评分及其他具名评分。额外同步 Emby `ProviderIds` 中的具名评分：`DoubanRating` → `douban`、`ImdbRating` → `imdb`、`TmdbRating` → `tmdb`、`MetacriticRating` → `metacritic`、`MetacriticUserRating` → `metacriticuser`、`TomatoesRating` → `tomatometerallcritics`、`PopcornRating` → `tomatometerallaudience`、`TraktRating` → `trakt`、`LetterboxdRating` → `letterboxd`、`RogerEbertRating` → `rogerebert`、`MyAnimeListRating` → `myanimelist`。没有值的键不写入，关闭后由 `ManagedRatingTypes` 清理旧评分。
+- **Kodi 22 评分限制。** 库列表 / 卡片只带默认评分，非默认 `ListItem.Rating(douban)` / `Rating(metacritic)` 等恒空；详情页也只在它是默认评分时可读。Kodi 23 起才在列表 / 小组件填充类型评分。皮肤助手可在详情页通过 Emby `/StrmAssistant/Ratings` 或 `Fields=ProviderIds` 兜底。
 - **演职人员。** 电影和整剧保留前 20 位演员及客串，单集省去演员关联，导演和编剧继续完整同步。人员由作品引用建立，省去全局人员名录预导入。已保留人员的资料和人像仍可增量更新。
 - **Studio。** 只同步整剧关联且有主图或缩略图的公司，使用 PNG 保留透明背景。公司或图片变化时更新相应记录和缓存，其他媒体类型省去 Studio 同步。
 - **图片与章节。** 海报、人物图、Studio 和章节图由 Kodi 按需加载，Gen 按用途限制尺寸，图片质量参数固定为 90。海报上限为 480×720，章节图为 640×360，Logo 和 Studio 使用 PNG。保留图片变更后的缓存失效处理及章节时间点、片头片尾标记。移除收藏和章节图片叠字、服务器 CoverArt 增强、整剧海报覆盖单集海报及手动或自动的批量图片预缓存。
