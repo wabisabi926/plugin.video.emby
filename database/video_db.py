@@ -1437,12 +1437,21 @@ class VideoDatabase:
 
 
     # ratings
+    ManagedRatingTypes = (
+        "default", "tmdb", "imdb", "trakt", "douban", "tomatometerallcritics",
+        "metacritic", "metacriticuser", "tomatometerallaudience", "letterboxd",
+        "rogerebert", "myanimelist",
+    )
+
     def delete_ratings(self, Media_id, media_type, All=True):
         self.restore_native_indexes(("ix_rating",))
         if All:
             self.cursor.execute("DELETE FROM rating WHERE media_id = ? AND media_type = ?", (Media_id, media_type))
         else:
-            self.cursor.execute("DELETE FROM rating WHERE media_id = ? AND media_type = ? AND rating_type = ?", (Media_id, media_type, "default"))
+            Placeholders = ", ".join("?" for _ in self.ManagedRatingTypes)
+            self.cursor.execute(
+                "DELETE FROM rating WHERE media_id = ? AND media_type = ? AND rating_type IN (" + Placeholders + ")",
+                (Media_id, media_type) + self.ManagedRatingTypes)
 
     def add_ratings(self, KodiItemId, media_type, rating_type, Rating):
         if Rating:
@@ -1451,6 +1460,24 @@ class VideoDatabase:
             return rating_id
 
         return None
+
+    def add_ratings_multi(self, KodiItemId, media_type, Ratings):
+        PrimaryRatingId = None
+        FirstRatingId = None
+
+        for RatingType, Rating in Ratings.items():
+            RatingId = self.add_ratings(KodiItemId, media_type, RatingType, Rating)
+
+            if RatingId is None:
+                continue
+
+            if FirstRatingId is None:
+                FirstRatingId = RatingId
+
+            if RatingType == "default":
+                PrimaryRatingId = RatingId
+
+        return PrimaryRatingId or FirstRatingId
 
     # uniqueid
     def delete_uniqueids(self, Media_id, media_type):
