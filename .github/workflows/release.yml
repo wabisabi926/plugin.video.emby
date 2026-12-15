@@ -1,18 +1,14 @@
-name: Publish Gen Release
+name: Package Gen Release
 
 on:
   push:
-    tags:
-      - 'x[0-9]+.[0-9]+.[0-9]+.[0-9]+'
+    branches:
+      - next-gen-dev-python3
   workflow_dispatch:
-    inputs:
-      tag:
-        description: Existing Gen version tag
-        required: true
-        type: string
 
 concurrency:
-  group: gen-release-${{ inputs.tag || github.ref_name }}
+  group: gen-release-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   publish:
@@ -20,29 +16,49 @@ jobs:
     permissions:
       contents: write
     steps:
-      - name: Publish the tagged version
-        shell: bash
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Configure git identity
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - name: Prepare package and release notes
+        id: package
+        run: |
+          python .github/scripts/package_addon.py \
+            --repo-root "$GITHUB_WORKSPACE" \
+            --output-dir "$RUNNER_TEMP/gen-release"
+
+      - name: Push version tag
+        if: steps.package.outputs.release_needed == 'true'
+        run: git push origin "refs/tags/${{ steps.package.outputs.version }}"
+
+      - name: Create or refresh GitHub Release
+        if: steps.package.outputs.release_needed == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+          VERSION: ${{ steps.package.outputs.version }}
+          NOTES_FILE: ${{ steps.package.outputs.notes_file }}
+          ASSET: ${{ steps.package.outputs.asset }}
         run: |
-          if [[ ! "$RELEASE_TAG" =~ ^x[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "Expected a Gen version tag such as x12.5.1.4."
-            exit 1
-          fi
-
-          manifest_version=$(gh api --method GET "repos/$GH_REPO/contents/addon.xml" \
-            -f ref="refs/tags/$RELEASE_TAG" --jq .content |
-            base64 --decode |
-            python3 -c 'from xml.etree.ElementTree import parse; print(parse("/dev/stdin").getroot().attrib["version"])')
-          if [[ "$manifest_version" != "$RELEASE_TAG" ]]; then
-            echo "Tag $RELEASE_TAG does not match addon.xml version $manifest_version."
-            exit 1
-          fi
-
-          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
-            echo "Release $RELEASE_TAG already exists."
+          set -euo pipefail
+          if gh release view "$VERSION" >/dev/null 2>&1; then
+            gh release edit "$VERSION" --notes-file "$NOTES_FILE"
+            gh release upload "$VERSION" "$ASSET" --clobber
           else
-            gh release create "$RELEASE_TAG" --verify-tag --title "$RELEASE_TAG" --generate-notes
+            gh release create "$VERSION" \
+              --verify-tag \
+              --title "$VERSION" \
+              --notes-file "$NOTES_FILE" \
+              "$ASSET"
           fi
