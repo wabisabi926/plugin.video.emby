@@ -12,7 +12,7 @@ import xbmcvfs
 from database import dbio
 from emby import metadata, httpcache
 from hooks import open_listener
-from helper import utils, context, playerops, pluginmenu, player, xmls, queue, versions, artwork, cache, similar
+from helper import utils, context, playerops, pluginmenu, player, xmls, queue, versions, artwork, cache, similar, ratings
 sendOK = 'HTTP/1.1 200 OK\r\nServer: Emby-Next-Gen\r\nConnection: close\r\nContent-Length: 0\r\n\r\n'.encode()
 sendNotFound = 'HTTP/1.1 404 Not Found\r\nServer: Emby-Next-Gen\r\nConnection: close\r\nContent-Length: 0\r\n\r\n'.encode()
 sendHeadNotImplemented = 'HTTP/1.1 501 Not Implemented\r\nServer: Emby-Next-Gen\r\nConnection: close\r\n\r\n'.encode()
@@ -28,7 +28,8 @@ EpisodeSelectionLock = threading.Lock()
 EpisodeSelections = {}
 EpisodeSelectionsByToken = {}
 EpisodeVersionRequests = tuple(f"{Method} {metadata.EpisodeVersionApi}".encode() for Method in ("GET", "HEAD"))
-SimilarRequests = tuple(f"{Method} {similar.API_PATH}".encode() for Method in ("GET", "HEAD", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"))
+SimilarRequests = tuple(f"{Method} {similar.API_PATH}similar".encode() for Method in ("GET", "HEAD", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"))
+RatingsRequests = tuple(f"{Method} {ratings.API_PATH}".encode() for Method in ("GET", "HEAD"))
 ApiVersionProperty = "EmbyPluginX"
 EpisodeRetryWindow = 1.0
 EpisodeStopTimeout = 0.3
@@ -284,10 +285,11 @@ def handle_query(client):
     try:
         RequestData = read_request(client)
         IsSimilar = RequestData.startswith(SimilarRequests)
-        if IsSimilar or RequestData.startswith(EpisodeVersionRequests):
+        IsRatings = RequestData.startswith(RatingsRequests)
+        if IsSimilar or IsRatings or RequestData.startswith(EpisodeVersionRequests):
             HeaderDeadline = monotonic() + 1.0
             # The Similar handler polls for disconnects after the request headers are read.
-            RequestEnd = b'\r\n\r\n' if IsSimilar else b'\r\n'
+            RequestEnd = b'\r\n' if RequestData.startswith(EpisodeVersionRequests) else b'\r\n\r\n'
             while RequestEnd not in RequestData and len(RequestData) < 131072:
                 Remaining = HeaderDeadline - monotonic()
                 if Remaining <= 0:
@@ -302,6 +304,8 @@ def handle_query(client):
                 Method, Path, _ = RequestData.split(b'\r\n', 1)[0].decode().split(' ', 2)
                 if IsSimilar:
                     serve_similar(client, Method, Path)
+                elif IsRatings:
+                    serve_ratings(client, Method, Path)
                 else:
                     serve_episode_version(client, Method, Path)
             client.close()
@@ -479,6 +483,58 @@ def handle_query(client):
 
     client.close()
     del IncomingData
+
+
+def serve_ratings(client, Method, Request):
+    Status = 200
+    try:
+        Path, _, Query = Request.partition('?')
+        if Path != ratings.API_PATH:
+            raise ratings.QueryError(404, "not_found")
+        if Method != 'GET':
+            raise ratings.QueryError(405, "method_not_allowed")
+        try:
+            Pairs = parse_qsl(Query, keep_blank_values=True, strict_parsing=True, max_num_fields=2)
+            Params = dict(Pairs)
+            if len(Pairs) != len(Params) or set(Params) - {'type', 'dbid'}:
+                raise ValueError
+            KodiType = Params['type']
+            if KodiType not in ratings.MEDIA_TYPES:
+                raise ValueError
+            KodiIds = []
+            for Text in Params['dbid'].split(','):
+                if not Text.isascii() or not Text.isdecimal():
+                    raise ValueError
+                KodiId = int(Text)
+                if not 0 < KodiId <= 2147483647:
+                    raise ValueError
+                if KodiId not in KodiIds:
+                    KodiIds.append(KodiId)
+            if not KodiIds or len(KodiIds) > ratings.MAX_IDS:
+                raise ValueError
+        except (KeyError, ValueError):
+            raise ratings.QueryError(400, "invalid_request") from None
+        Data = ratings.get_items(KodiType, KodiIds)
+    except ratings.QueryError as Error:
+        Status, Data = Error.status, {'error': Error.code}
+    except (sqlite3.Error, KeyError):
+        Status, Data = 503, {'error': 'unavailable'}
+    except Exception as Error:
+        xbmc.log(f"EMBY.hooks.webservice: Ratings API failed: {type(Error).__name__}", xbmc.LOGERROR)
+        Status, Data = 500, {'error': 'internal_error'}
+
+    Reason = {200: 'OK', 400: 'Bad Request', 404: 'Not Found', 405: 'Method Not Allowed',
+              500: 'Internal Server Error', 503: 'Service Unavailable'}[Status]
+    Body = json.dumps(Data).encode('utf-8')
+    Allow = "Allow: GET\r\n" if Status == 405 else ""
+    Header = (f"HTTP/1.1 {Status} {Reason}\r\nConnection: close\r\nContent-Type: application/json\r\n"
+              f"Cache-Control: no-store\r\n{Allow}Content-Length: {len(Body)}\r\n\r\n")
+    try:
+        client.settimeout(1.0)
+        client.sendall(Header.encode() + (b'' if Method == 'HEAD' else Body))
+    except OSError:
+        pass
+    client.close()
 
 
 def serve_similar(client, Method, Request):

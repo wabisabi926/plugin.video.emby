@@ -50,7 +50,7 @@
 - **Kodi 22 蓝光续播**兼容播放后生成的多个 MPLS，增量同步按片源保留版本、续播点和播放设置。
 - **保留 Kodi 探测和 NFO 写入的流信息**，更换片源时清理旧数据。
 - **电影和整剧优先使用 TMDb ID**，单集沿用 TVDb ID。Emby 社区评分写入默认评分，保留 Kodi 用户评分和其他具名评分。额外同步 Emby `ProviderIds` 中的具名评分：`DoubanRating` → `douban`、`ImdbRating` → `imdb`、`TmdbRating` → `tmdb`、`MetacriticRating` → `metacritic`、`MetacriticUserRating` → `metacriticuser`、`TomatoesRating` → `tomatometerallcritics`、`PopcornRating` → `tomatometerallaudience`、`TraktRating` → `trakt`、`LetterboxdRating` → `letterboxd`、`RogerEbertRating` → `rogerebert`、`MyAnimeListRating` → `myanimelist`。没有值的键不写入，关闭后由 `ManagedRatingTypes` 清理旧评分。
-- **Kodi 22 评分限制。** 库列表 / 卡片只带默认评分，非默认 `ListItem.Rating(douban)` / `Rating(metacritic)` 等恒空；详情页也只在它是默认评分时可读。Kodi 23 起才在列表 / 小组件填充类型评分。皮肤助手可在详情页通过 Emby `/StrmAssistant/Ratings` 或 `Fields=ProviderIds` 兜底。
+- **Kodi 22 评分限制。** 库列表 / 卡片只带默认评分，非默认 `ListItem.Rating(douban)` / `Rating(metacritic)` 等恒空；详情页也只在它是默认评分时可读。Kodi 23 起才在列表 / 小组件填充类型评分。皮肤助手可在详情页通过本机 `/api/v1/items/ratings`、Emby `/StrmAssistant/Ratings` 或 `Fields=ProviderIds` 兜底。
 - **每部电影或整剧最多同步 20 位演员**，含客串。单集省去演员关联，导演和编剧照常同步。制片公司仅同步整剧关联且有图的条目。
 - **实时通知缺少媒体类型时仍能更新进度和收藏**。重新开启「同步收藏夹」会恢复已收藏的电影合集。
 - 原生 M3U 文件名包含服务器 ID 和列表 ID，**同名播放列表互不覆盖**。
@@ -85,6 +85,7 @@
 | `GET /api/v1/episodes/resolve?path=…&source=…` | 将选中的媒体源 ID 解析为本次播放地址。 |
 | `HEAD` 或 `GET /api/v1/episodes/media/…` | 探测或打开已选片源，复用 `resolve` 返回的地址。 |
 | `GET /api/v1/items/similar?type=movie&dbid=123&limit=20` | 查询同一服务器、同一类型且已同步到 Kodi 的相似作品。 |
+| `GET /api/v1/items/ratings?type=movie&dbid=123,456` | 读取 Kodi 已同步的具名评分，不访问 Emby。 |
 
 <details>
 <summary><strong>剧集选版 · 参数、返回值与播放顺序</strong></summary>
@@ -124,6 +125,27 @@ Gen 在 `Player.OnAVStart` 登记播放会话。若 `resolve` 直接返回可唯
 | 500 | `internal_error` | 内部错误 |
 | 502 | `upstream_error` | Emby 查询失败、超时或返回格式异常 |
 | 503 | `unavailable` | 服务器、用户或数据库尚不可用 |
+
+</details>
+
+<details>
+<summary><strong>评分查询 · 参数、返回值与错误码</strong></summary>
+
+`type` 接受 `movie`、`tvshow`、`episode`、`musicvideo`；`dbid` 为逗号分隔的 Kodi 资料库条目 ID，去重后最多 80 个。接口只读 Kodi 的 `rating` 表，不访问 Emby，也不触发任何评分抓取。
+
+```json
+{"type":"movie","items":[{"dbid":123,"ratings":{"default":9.3,"douban":9.7,"imdb":8.6}}]}
+```
+
+`ratings` 的键沿用 Gen 写入 Kodi 的类型名：`default`、`tmdb`、`imdb`、`trakt`、`douban`、`tomatometerallcritics`、`metacritic`、`metacriticuser`、`tomatometerallaudience`、`letterboxd`、`rogerebert`、`myanimelist`。没有值的类型不会出现。Kodi 22 的列表 / 卡片不显示非默认类型评分，皮肤应从详情页或本机 API 读取。
+
+| HTTP | `error` | 含义 |
+| --- | --- | --- |
+| 400 | `invalid_request` | 参数缺失、重复、未知或无效 |
+| 404 | `not_found` | 接口路径不存在 |
+| 405 | `method_not_allowed` | 仅接受 GET |
+| 500 | `internal_error` | 内部错误 |
+| 503 | `unavailable` | Kodi 视频数据库尚不可用 |
 
 </details>
 

@@ -1479,6 +1479,15 @@ class VideoDatabase:
 
         return PrimaryRatingId or FirstRatingId
 
+    def get_ratings(self, media_type, MediaIds):
+        if not MediaIds:
+            return []
+        Placeholders = ", ".join("?" for _ in MediaIds)
+        self.cursor.execute(
+            "SELECT media_id, rating_type, rating FROM rating WHERE media_type = ? AND media_id IN (" + Placeholders + ")",
+            (media_type, *MediaIds))
+        return self.cursor.fetchall()
+
     # uniqueid
     def delete_uniqueids(self, Media_id, media_type):
         self.restore_native_indexes(("ix_uniqueid1", "ix_uniqueid2"))
