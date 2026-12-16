@@ -151,6 +151,43 @@ class VideoDatabase:
 
         return 0
 
+    def get_favorite_movie_ids(self, Paths):
+        # Use the native path/file indexes. A movie can have several files and its default can change.
+        Rows = []
+        FullNames = []
+        Owners = {}
+        for Path in Paths:
+            if Path.startswith(("stack://", "plugin://")):
+                FullNames.append(Path)
+                continue
+            Base, Separator, Options = Path.partition("|")
+            # A direct HTTP filename includes its opaque query, which can contain slashes.
+            Address = Base.partition("?")[0].partition("#")[0] if Base.startswith(("http://", "https://")) else Base
+            Split = max(Address.rfind("/"), Address.rfind("\\")) + 1
+            Rows.append((Base[:Split] + Separator + Options, Base[Split:], Path))
+
+        for Start in range(0, len(Rows), 250):
+            Batch = Rows[Start:Start + 250]
+            Values = ",".join(["(?,?,?)"] * len(Batch))
+            self.cursor.execute(f"""WITH targets(folder, filename, url) AS (VALUES {Values})
+                SELECT targets.url, MIN(v.idMedia) FROM targets
+                JOIN path p ON p.strPath = targets.folder
+                JOIN files f ON f.idPath = p.idPath AND f.strFilename = targets.filename
+                JOIN videoversion v ON v.idFile = f.idFile
+                WHERE v.media_type = 'movie' AND v.itemType = ?
+                GROUP BY targets.url HAVING MIN(v.idMedia) = MAX(v.idMedia)""",
+                [Value for Row in Batch for Value in Row] + [VideoversionTypes["regular"]])
+            Owners.update(self.cursor)
+        for Start in range(0, len(FullNames), 250):
+            Batch = FullNames[Start:Start + 250]
+            Placeholders = ",".join("?" * len(Batch))
+            self.cursor.execute(f"""SELECT f.strFilename, MIN(v.idMedia) FROM files f
+                JOIN videoversion v USING(idFile) WHERE f.strFilename IN ({Placeholders})
+                AND v.media_type = 'movie' AND v.itemType = ?
+                GROUP BY f.strFilename HAVING MIN(v.idMedia) = MAX(v.idMedia)""", (*Batch, VideoversionTypes["regular"]))
+            Owners.update(self.cursor)
+        return Owners
+
     # Favorite for content
     def get_favoriteData(self, KodiFileId, KodiItemId, ContentType):
         Image = ""
@@ -465,6 +502,7 @@ class VideoDatabase:
 
     def delete_tvshow(self, KodiShowId, KodiPathId):
         SubcontentKodiIds = ()
+        self.delete_links_countries(KodiShowId, "tvshow")
         self.common_db.delete_artwork(KodiShowId, "tvshow")
         self.delete_links_tags(KodiShowId, "tvshow", None, True)
         self.cursor.execute("SELECT idSeason FROM seasons WHERE idShow = ?", (KodiShowId,))
@@ -1634,6 +1672,29 @@ class VideoDatabase:
         return Update
 
     # countries
+    def get_missing_series_countries(self, KodiIds):
+        self.cursor.execute("""
+            SELECT u.media_id, u.value FROM uniqueid u JOIN tvshow t ON t.idShow = u.media_id
+            WHERE u.media_type = 'tvshow' AND u.type = 'tmdb' AND u.value IS NOT NULL
+            AND NOT EXISTS (SELECT 1 FROM country_link c
+                            WHERE c.media_type = 'tvshow' AND c.media_id = u.media_id)
+        """)
+        Missing = {}
+        for KodiId, TmdbId in self.cursor:
+            if KodiId in KodiIds and TmdbId.isascii() and TmdbId.isdecimal() and int(TmdbId) > 0:
+                Missing.setdefault(TmdbId, []).append(KodiId)
+        return Missing
+
+    def fill_series_countries(self, KodiId, TmdbId, Countries):
+        # The show may have been refreshed or replaced while TMDb was being queried.
+        self.cursor.execute("""
+            SELECT 1 FROM uniqueid WHERE media_type = 'tvshow' AND media_id = ?
+            AND type = 'tmdb' AND value = ? AND NOT EXISTS (
+                SELECT 1 FROM country_link WHERE media_type = 'tvshow' AND media_id = ?)
+        """, (KodiId, TmdbId, KodiId))
+        if self.cursor.fetchone():
+            self.add_countries_and_links(Countries, KodiId, "tvshow")
+
     def delete_links_countries(self, Media_id, media_type):
         self.cursor.execute("DELETE FROM country_link WHERE media_id = ? AND media_type = ?", (Media_id, media_type))
 

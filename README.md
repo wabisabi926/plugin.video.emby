@@ -1,6 +1,6 @@
 # Emby for Kodi Next Gen 定制版
 
-`x12.5.4.2` 基于 [官方 12.5.4](https://github.com/MediaBrowser/plugin.video.emby/tree/3bba0989bf6c66f1a66de30a631847807d7174d6)，可在 **普通 Kodi 和 CoreELEC** 上独立使用。日常浏览使用 **Kodi 原生资料库**，观看进度、已看状态和收藏与 Emby 双向同步。
+`x12.5.4.4` 基于 [官方 12.5.4](https://github.com/MediaBrowser/plugin.video.emby/tree/3bba0989bf6c66f1a66de30a631847807d7174d6)，可在 **普通 Kodi 和 CoreELEC** 上独立使用。日常浏览使用 **Kodi 原生资料库**，观看进度、已看状态和收藏与 Emby 双向同步。
 
 ## 相比官方 12.5.4 的通用变更
 
@@ -51,8 +51,13 @@
 - **保留 Kodi 探测和 NFO 写入的流信息**，更换片源时清理旧数据。
 - **电影和整剧优先使用 TMDb ID**，单集沿用 TVDb ID。Emby 社区评分写入默认评分，保留 Kodi 用户评分和其他具名评分。额外同步 Emby `ProviderIds` 中的具名评分：`DoubanRating` → `douban`、`ImdbRating` → `imdb`、`TmdbRating` → `tmdb`、`MetacriticRating` → `metacritic`、`MetacriticUserRating` → `metacriticuser`、`TomatoesRating` → `tomatometerallcritics`、`PopcornRating` → `tomatometerallaudience`、`TraktRating` → `trakt`、`LetterboxdRating` → `letterboxd`、`RogerEbertRating` → `rogerebert`、`MyAnimeListRating` → `myanimelist`。没有值的键不写入，关闭后由 `ManagedRatingTypes` 清理旧评分。
 - **Kodi 22 评分限制。** 库列表 / 卡片只带默认评分，非默认 `ListItem.Rating(douban)` / `Rating(metacritic)` 等恒空；详情页也只在它是默认评分时可读。Kodi 23 起才在列表 / 小组件填充类型评分。皮肤助手可在详情页通过本机 `/api/v1/items/ratings`、Emby `/StrmAssistant/Ratings` 或 `Fields=ProviderIds` 兜底。
+- **电视剧地区**优先使用 Emby 提供的地区。缺失时，Gen 沿用 Kodi 的代理设置，按整剧 TMDb ID 向 `api.tmdb.org` 查询出品地区。没有 TMDb ID 的剧集不做片名匹配。
+- **地区补齐在后台静默运行**。全量、增量或播放状态同步期间暂停，所有同步任务结束 5 秒后自动继续。结果分批保存到 Kodi 视频库，中断后下次启动只补缺失项。
+- TMDb 返回 **404** 的整剧 ID 会在本地缓存 30 天，过期后下次补齐时重试。Emby 修正 ID 后无需等待。网络错误、限流和缺少地区的正常响应不计入此缓存。
 - **每部电影或整剧最多同步 20 位演员**，含客串。单集省去演员关联，导演和编剧照常同步。制片公司仅同步整剧关联且有图的条目。
 - **实时通知缺少媒体类型时仍能更新进度和收藏**。重新开启「同步收藏夹」会恢复已收藏的电影合集。
+- **切换电影的默认播放版本后**，仍能在收藏夹里找到这部电影，也能正常取消收藏。
+- **同一部电影收录在多个媒体库时**，Gen 会在收藏发生变化后，向 Emby 核对各库的收藏状态，保留各库原有的播放进度。
 - 原生 M3U 文件名包含服务器 ID 和列表 ID，**同名播放列表互不覆盖**。
 
 ### 启动与恢复
@@ -171,6 +176,7 @@ Narapeka APK 已内置 Gen。以下功能由客户端结合上述接口和原生
 | **更多类似** | 电影和整剧详情页可打开推荐面板，查看已同步的相似作品及所属媒体库。 |
 | **媒体库顺序** | 电影库和电视剧库入口可跟随 Emby 的排列顺序。 |
 | **跨库电影聚合** | Estuary N 全局浏览时，TMDb ID 相同且库归属明确的跨库电影共用一张海报。进入单个媒体库后，只显示该库的版本。 |
+| **电影收藏** | 各库的红心与 Emby 保持一致。同一部电影跨库合并后，收藏夹只显示一张卡片，按确定键可打开详情页。移除这张卡片，会在所有相关媒体库中取消收藏这部电影。 |
 | **ISO 单一状态** | 开启后，同一 ISO 或 BDMV 来源共享一套播放状态。关闭后，Gen 仍兼容 Kodi 22 的多 MPLS 记录。 |
 
 [Emby for Kodi 论坛](https://emby.media/community/index.php?/forum/99-kodi/) · [许可证](LICENSE.txt)
