@@ -1,6 +1,6 @@
 # Emby for Kodi Next Gen 定制版
 
-`x12.5.4.4` 基于 [官方 12.5.4](https://github.com/MediaBrowser/plugin.video.emby/tree/3bba0989bf6c66f1a66de30a631847807d7174d6)，可在 **普通 Kodi 和 CoreELEC** 上独立使用。日常浏览使用 **Kodi 原生资料库**，观看进度、已看状态和收藏与 Emby 双向同步。
+`x12.5.4.7` 基于 [官方 12.5.4](https://github.com/MediaBrowser/plugin.video.emby/tree/3bba0989bf6c66f1a66de30a631847807d7174d6)，可在 **普通 Kodi 和 CoreELEC** 上独立使用。日常浏览使用 **Kodi 原生资料库**，观看进度、已看状态和收藏与 Emby 双向同步。
 
 ## 相比官方 12.5.4 的通用变更
 
@@ -44,6 +44,8 @@
 
 ### 进度与资料库
 
+- **媒体库改名后保留已有 Kodi 标签和节点路径**。电影和电视剧库显示 Emby 的新名称，更新已有同步时继续使用原标签。修复或重新添加媒体库时按新名称建立标签。
+- **同账号多设备续播**。本机播放时保护当前条目的进度，停播后短暂过滤相同位置的回报。其他设备的不同进度仍可同步，增量查询期间收到的实时更新优先。
 - **跨库续播跟随本机播放的电影副本**，按同一服务器、同一用户和有效 TMDb ID 匹配。换库试播后，停播点达到 Kodi 续播门槛才切换副本。
 - **「分库独立进度」默认关闭**。仅在所有已连接的 Emby 服务器均启用此功能时开启。确认并重开 Kodi 后，各库分别同步，已有书签保留。
 - **续播时长按版本取值**，时长未知时保留书签已有时长，后续同步可补齐。导入 Emby 断点时回退 10 秒。
@@ -63,9 +65,12 @@
 ### 启动与恢复
 
 - **冷启动可直接进库**，只有首次配置和升级引导需要等待首页。
-- **认证成功即可取图**，等待连接不占用请求线程。[图片按用途限尺寸](helper/artwork.py)，海报最大 480 × 720，头像最大 240 × 360，Logo 和制片公司图片用 PNG。
+- **认证成功即可取图**，等待连接不占用请求线程。Logo、碟片图和制片公司图片用 PNG 保留透明背景。
+- **「4K 高清图片」默认关闭**，可在「界面」中开启，提高背景图、海报等图片的[分辨率上限](helper/artwork.py)。切换时可选择清除整个 Kodi 图片缓存，无需重新同步媒体库。
 - **同步失败可重试**，保留待办任务和相应的同步时间点。读取合集或播放列表失败时不清空成员。
 - **重连避免重复初始化**，会话接口暂时不可用时自动重试，移除服务器后停止重连。
+- **唤醒或重连后自动补同步**。开启「启动时同步」后，Gen 合并同一服务器的待处理请求，等播放结束、扫库完成后再补同步。正常在线时没有定时增量查询。
+- **异常恢复**。WebSocket 监听意外退出时单独重启。补同步失败后依次等待 30 秒、1 分钟、2 分钟、5 分钟，之后每 15 分钟重试，成功后停止。仅删除记录查询失败时，重试只查删除记录。
 - **播放缓存按地址独立过期**，旧会话结束不会清掉新会话的缓存。普通选版和 ISO 的延迟回调不占用线程等待。
 
 ## 安装与升级
@@ -159,7 +164,7 @@ Gen 在 `Player.OnAVStart` 登记播放会话。若 `resolve` 直接返回可唯
 | 能力 | 接入方式 |
 | --- | --- |
 | **原生选版菜单** | 客户端在 Home 窗口设置 `GenEpisodeVersions=true` 后，Gen 隐藏自己的剧集选版右键菜单。 |
-| **媒体库排序** | 电影和电视剧库节点的 `index.xml` 用 `embyvieworder` 记录从 1 开始的顺序。Gen 更新节点后通过 `NotifyAll` 发送 `OnLibraryViewOrderUpdated`。 |
+| **同步媒体库清单** | `special://profile/library/emby_libraries_<ServerId>.xml` 按服务器列出当前用户可见且已同步的电影和电视剧库，包含类型、显示名、实际 Kodi 标签、封面地址和从 1 开始的排序。清单变化时通过 `NotifyAll` 发送 `OnMediaLibrariesUpdated`，替代原来的 `OnLibraryViewOrderUpdated`。原生节点仍提供 `index.xml` 和 `all.xml`。 |
 | **批量外挂字幕** | 若播放器提供 `xbmc.Player.addExternalSubtitles(playingFile, files, preferred, saved, visible)`，Gen 在剧集起播后一次提交所选片源的外挂字幕。 |
 | **片头片尾分工** | 客户端在 `Player.OnAVStart` 携带 `episodeSkipPlaybackId`，并将 Home 属性 `EpisodeSkip.ExternalHandling` 设为 `播放ID:intro,credits`。只列出客户端接管的片段，其余交给 Gen。 |
 

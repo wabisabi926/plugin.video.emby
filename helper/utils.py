@@ -42,7 +42,6 @@ FilesizeSuffixes = ('B', 'KB', 'MB', 'GB', 'TB')
 EmbyServers = {}
 EmbyServersBan = set()
 EmbyServerIds = []
-ItemSkipUpdate = []
 MinimumVersion = "12.5.0"
 EmbyServerVersionResync = "4.9.0.25"
 device_name = "Kodi"
@@ -80,6 +79,7 @@ WidgetRefresh = {"video": False, "music": False}
 WidgetRefreshCount = {"video": 0, "music": 0}
 SyncFavorites = False
 LibraryIndependentProgress = False
+Artwork4K = False
 Dialog = xbmcgui.Dialog()
 WizardCompleted = True
 sslverify = False
@@ -761,7 +761,7 @@ def writeFileAtomic(Path, Data):
         with tempfile.NamedTemporaryFile(dir=Directory, prefix=".emby-", suffix=".tmp", delete=False) as File:
             Temporary = File.name
             if File.write(Data) != len(Data):
-                raise OSError("Incomplete playlist write")
+                raise OSError("Incomplete file write")
             File.flush()
             os.fsync(File.fileno())
         os.replace(Temporary, Filename)
@@ -1040,6 +1040,7 @@ def InitSettings():
     load_settings_bool('startsyncenabled')
     load_settings_bool('SyncFavorites')
     load_settings_bool('LibraryIndependentProgress')
+    load_settings_bool('Artwork4K')
     load_settings_bool('PauseSyncDuringPlaybackStateChange')
 
     CustomName = Addon.getSetting('customDeviceName').strip()
@@ -1122,6 +1123,7 @@ def nodesreset():
     delete_nodes()
 
     for EmbyServer in list(EmbyServers.values()):
+        EmbyServer.Views.update_views()
         EmbyServer.Views.update_nodes()
 
     Dialog.notification(heading=addon_name, icon=icon, message=Translate(33672), sound=False, time=displayMessage)
@@ -1283,6 +1285,8 @@ mkDir(FolderUserdataThumbnails)
 
 # Init settings
 InitSettings()
+# Keep serving the previous sizes while a change is awaiting confirmation.
+ActiveArtwork4K = Artwork4K
 # Keep the current resume policy until the add-on starts again.
 MovieResumeOwnerEnabled = not LibraryIndependentProgress
 

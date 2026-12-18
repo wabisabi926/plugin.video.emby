@@ -810,7 +810,7 @@ def GetRequest(client, Payload, isDelayedContent, isPicture, isAudio, isVideo):
         return defer_server_request(client, "server-" + uuid.uuid4().hex, MetaData)
 
     if isPicture:
-        Params = artwork.image_params(MetaData['ImageProfile'], MetaData['ImageTag'])
+        Params = artwork.image_params(MetaData['ImageProfile'], MetaData['ImageTag'], utils.ActiveArtwork4K)
         Params['api_key'] = Server.ServerData['AccessToken']
         client.sendall(f"HTTP/1.1 307 Temporary Redirect\r\nServer: Emby-Next-Gen\r\nConnection: close\r\nLocation: {Server.ServerData['ServerUrl']}/emby/Items/{MetaData['EmbyId']}/Images/{MetaData['ImageType']}/{MetaData['ImageIndex']}?{urlencode(Params)}\r\nAccept-Ranges: none\r\nContent-Length: 0\r\n\r\n".encode())
         return
@@ -1282,7 +1282,7 @@ def ready_server(ServerId, Picture):
         return None
     # A successful handshake supplies an authenticated image endpoint.
     # Playback still needs the library mappings.
-    Ready = Server.EmbySession if Picture else Server.library.SettingsLoaded
+    Ready = Server.EmbySession if Picture else Server.Online and Server.library.SettingsLoaded
     return Server if Ready else None
 
 
