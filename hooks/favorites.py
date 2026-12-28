@@ -612,7 +612,7 @@ def update_MusicAlbum(Library):
 
 def update_Video(Library):
     embydb = dbio.DBOpenRO(Library.ServerData['ServerId'], "update_Video")
-    VideoInfos = embydb.get_FavoriteInfos("Video") # EmbyFavourite, KodiFileId, KodiId, EmbyId
+    VideoInfos = embydb.get_FavoriteInfos("Video") # EmbyFavourite, KodiId, KodiFileId, EmbyId
     dbio.DBCloseRO(Library.ServerData['ServerId'], "update_Video")
     SQLs = {"video": dbio.DBOpenRO("video", "update_Video")}
     utils.create_ProgressBar("update_Video", utils.Translate(33199), utils.Translate(33846))
@@ -621,7 +621,7 @@ def update_Video(Library):
 
     for Index, VideoInfo in enumerate(VideoInfos, 1):
         if VideoInfo[0]:
-            VideoObject.set_favorite(VideoInfo[0], {"KodiItemId": VideoInfo[2], "Id": VideoInfo[3], "KodiFileId": VideoInfo[1]})
+            VideoObject.set_favorite(VideoInfo[0], {"KodiItemId": VideoInfo[1], "Id": VideoInfo[3], "KodiFileId": VideoInfo[2]})
 
         utils.update_ProgressBar("update_Video", Index / RecordsPercent, utils.Translate(33846), str(VideoInfo[1]))
 
@@ -631,7 +631,7 @@ def update_Video(Library):
 
 def update_MusicVideo(Library):
     embydb = dbio.DBOpenRO(Library.ServerData['ServerId'], "update_MusicVideo")
-    MusicVideoInfos = embydb.get_FavoriteInfos("MusicVideo") # EmbyFavourite, KodiFileId, KodiId, EmbyId
+    MusicVideoInfos = embydb.get_FavoriteInfos("MusicVideo") # EmbyFavourite, KodiId, KodiFileId, EmbyId
     dbio.DBCloseRO(Library.ServerData['ServerId'], "update_MusicVideo")
     SQLs = {"video": dbio.DBOpenRO("video", "update_MusicVideo")}
 
@@ -641,7 +641,7 @@ def update_MusicVideo(Library):
 
     for Index, MusicVideoInfo in enumerate(MusicVideoInfos, 1):
         if MusicVideoInfo[0]:
-            MusicVideoObject.set_favorite(MusicVideoInfo[0], {"KodiItemId": MusicVideoInfo[2], "Id": MusicVideoInfo[3], "KodiFileId": MusicVideoInfo[1], "LibraryIds": MusicVideoInfo[4]})
+            MusicVideoObject.set_favorite(MusicVideoInfo[0], {"KodiItemId": MusicVideoInfo[1], "Id": MusicVideoInfo[3], "KodiFileId": MusicVideoInfo[2], "LibraryIds": MusicVideoInfo[4]})
 
         utils.update_ProgressBar("update_MusicVideo", Index / RecordsPercent, utils.Translate(33847), str(MusicVideoInfo[1]))
 
@@ -726,7 +726,7 @@ def update_Playlist(Library):
 
 def update_Episode(Library):
     embydb = dbio.DBOpenRO(Library.ServerData['ServerId'], "update_Episode")
-    EpisodeInfos = embydb.get_FavoriteInfos("Episode") # EmbyFavourite, KodiFileId, KodiId, EmbyId
+    EpisodeInfos = embydb.get_FavoriteInfos("Episode") # EmbyFavourite, KodiId, KodiFileId, EmbyId
     dbio.DBCloseRO(Library.ServerData['ServerId'], "update_Episode")
     SQLs = {"video": dbio.DBOpenRO("video", "update_Episode")}
     utils.create_ProgressBar("update_Episode", utils.Translate(33199), utils.Translate(33852))
@@ -745,7 +745,7 @@ def update_Episode(Library):
 
 def update_Movie(Library):
     embydb = dbio.DBOpenRO(Library.ServerData['ServerId'], "update_Movie")
-    MoviesInfos = embydb.get_FavoriteInfos("Movie") # EmbyFavourite, KodiFileId, KodiId, EmbyId
+    MoviesInfos = embydb.get_FavoriteInfos("Movie") # EmbyFavourite, KodiId, KodiFileId, EmbyId
     dbio.DBCloseRO(Library.ServerData['ServerId'], "update_Movie")
     SQLs = {"video": dbio.DBOpenRO("video", "update_Movie")}
     utils.create_ProgressBar("update_Movie", utils.Translate(33199), utils.Translate(33853))
